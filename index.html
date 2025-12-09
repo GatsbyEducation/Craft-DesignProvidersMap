@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craft and Design T Level Providers</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html,body {height:100%; margin:0;}
+  body {font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;}
+  #map {position:absolute; inset:0 0 0 360px;}
+  #panel {
+    position:absolute; inset:0 auto 0 0; width:360px; background:#fff; border-right:1px solid #e5e7eb;
+    padding:12px 14px; box-sizing:border-box; overflow:auto;
+  }
+  h1 {font-size:18px; margin:0 0 8px 0;}
+  .row {margin:10px 0;}
+  .row label {display:block; font-size:14px; font-weight:600; margin-bottom:4px;}
+  textarea {width:100%; min-height:96px; padding:6px 8px; box-sizing:border-box; border-radius:6px; border:1px solid #d1d5db; font-family:inherit; font-size:14px;}
+  input[type="range"] {width:100%;}
+  .btn {padding:6px 10px; border-radius:6px; border:none; cursor:pointer; font-size:14px;}
+  .btn.primary {background:#111827; color:#fff;}
+  .btn.secondary {background:#fff; color:#111827; border:1px solid #d1d5db;}
+  .btn-row {display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;}
+  .small {font-size:12px; color:#6b7280;}
+  #err {font-size:12px; color:#b91c1c;}
+  #count {font-size:13px; margin-top:4px;}
+  .stamp {
+    position:absolute; bottom:10px; right:10px; background:rgba(255,255,255,.92); padding:4px 8px;
+    border-radius:4px; font-size:11px; box-shadow:0 2px 6px rgba(0,0,0,.1);
+  }
+  #legend {bottom:34px;}
+  @media (max-width: 800px) {
+    #panel {position:relative; width:auto; height:auto; border-right:none; border-bottom:1px solid #e5e7eb;}
+    #map {position:relative; inset:auto; height:60vh;}
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Craft and Design T Level Providers</h1>
+  <div class="row">
+    <label for="pcodes">Postcodes (one per line or comma-separated)</label>
+    <textarea id="pcodes" placeholder="E.g.
+SW1A 1AA
+M1 1AE"></textarea>
+    <div class="small">You can paste multiple postcodes. Radius applies to all of them.</div>
+  </div>
+  <div class="row">
+    <label for="radius">Radius: <span id="radiusVal">25</span> miles</label>
+    <input id="radius" type="range" min="1" max="100" value="25" step="1">
+  </div>
+  <div class="row btn-row">
+    <button id="searchBtn" class="btn primary" type="button">Search</button>
+    <button id="resetBtn" class="btn secondary" type="button">Reset</button>
+  </div>
+  <div class="row">
+    <div id="count">Showing <span id="countNum">0</span> providers</div>
+    <div id="err" style="display:none;"></div>
+  </div>
+  <div class="row small">
+    When no postcode is entered, all providers are shown. Searching will filter to providers within the chosen radius of any postcode entered.
+  </div>
+</div>
+<div id="map"></div>
+<div id="legend" class="stamp">
+  <b>Legend</b><br>
+  🔵 Provider<br>
+  🔴 Search postcode
+</div>
+<div id="stamp" class="stamp">Last updated: </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const PROVIDERS = [{"name": "ACTIVATE LEARNING", "qual": "Craft and Design", "postcode": "OX16 9QA", "email": "enquiries@activatelearning.ac.uk", "tel": "01865 550550", "website": "https://banbury.activatelearning.ac.uk/", "lat": 52.059484, "lon": -1.344846}, {"name": "ACTIVATE LEARNING", "qual": "Craft and Design", "postcode": "RG1 4HJ", "email": "enquiries@activatelearning.ac.uk", "tel": "0800 371434", "website": "https://reading.activatelearning.ac.uk", "lat": 51.454143, "lon": -0.955431}, {"name": "BIG CREATIVE ACADEMY", "qual": "Craft and Design", "postcode": "E17 6HL", "email": "victoria.spence@bigcreative.education", "tel": "2084983300", "website": "http://www.bigcreative.education", "lat": 51.587962, "lon": -0.038409}, {"name": "BIG CREATIVE TRAINING LTD", "qual": "Craft and Design", "postcode": "E17 5QJ", "email": "saskia.summerhill@bigcreative.education", "tel": "020 3873 5800", "website": "http://www.bigcreative.education/", "lat": 51.592789, "lon": -0.042085}, {"name": "BISHOP AUCKLAND COLLEGE", "qual": "Craft and Design", "postcode": "DL14 6JZ", "email": "enquiries@bacoll.ac.uk", "tel": "01388 443000", "website": "http://www.bacoll.ac.uk", "lat": 54.65052, "lon": -1.69652}, {"name": "BLACKPOOL AND THE FYLDE COLLEGE", "qual": "Craft and Design", "postcode": "FY1 4ES", "email": "visitors@blackpool.ac.uk", "tel": "01253 352352", "website": "http://www.blackpool.ac.uk", "lat": 53.812937, "lon": -3.042778}, {"name": "BOLTON COLLEGE", "qual": "Craft and Design", "postcode": "BL3 5BG", "email": "business@boltoncc.ac.uk", "tel": "01204 482036", "website": "http://www.boltoncollege.ac.uk", "lat": 53.574721, "lon": -2.437096}, {"name": "CHELMSFORD COLLEGE", "qual": "Craft and Design", "postcode": "CM2 0JQ", "email": "", "tel": "01245 265611", "website": "http://chelmsford.ac.uk", "lat": 51.724995, "lon": 0.466732}, {"name": "CIRENCESTER COLLEGE", "qual": "Craft and Design", "postcode": "GL7 1XA", "email": "student.journeyteam@cirencester.ac.uk", "tel": "01285 640994", "website": "https://www.cirencester.ac.uk/", "lat": 51.71269, "lon": -1.986058}, {"name": "DARLINGTON COLLEGE", "qual": "Craft and Design", "postcode": "DL1 1DR", "email": "enquire@darlington.ac.uk", "tel": "01325 503050", "website": "http://www.darlington.ac.uk", "lat": 54.530122, "lon": -1.5417}, {"name": "EAST SUSSEX COLLEGE GROUP", "qual": "Craft and Design", "postcode": "BN21 2UF", "email": "eastbourne.info@escg.ac.uk", "tel": "030 300 39300", "website": "http://www.escg.ac.uk", "lat": 50.788909, "lon": 0.272124}, {"name": "EAST SUSSEX COLLEGE GROUP", "qual": "Craft and Design", "postcode": "TN34 1BA", "email": "eastbourne.info@escg.ac.uk", "tel": "030 300 39300", "website": "http://www.escg.ac.uk", "lat": 50.857944, "lon": 0.578137}, {"name": "EAST SUSSEX COLLEGE GROUP", "qual": "Craft and Design", "postcode": "BN7 2XH", "email": "Lewes.info@escg.ac.uk", "tel": "030 300 39200", "website": "https://www.escg.ac.uk/explore/lewes/", "lat": 50.870098, "lon": 0.015572}, {"name": "GATEWAY SIXTH FORM COLLEGE", "qual": "Craft and Design", "postcode": "LE5 1GA", "email": "studentservices@gateway.ac.uk", "tel": "0116 274 4500", "website": "http://www.gateway.ac.uk", "lat": 52.651669, "lon": -1.073155}, {"name": "HUGH BAIRD COLLEGE", "qual": "Craft and Design", "postcode": "L20 7EW", "email": "enquires@hughbaird.ac.uk", "tel": "0151 353 4444", "website": "https://www.hughbaird.ac.uk", "lat": 53.445072, "lon": -2.989404}, {"name": "KENDAL COLLEGE", "qual": "Craft and Design", "postcode": "LA9 6EN", "email": "hello@kendal.ac.uk", "tel": "01539 814700", "website": "http://www.kendal.ac.uk", "lat": 54.330884, "lon": -2.740657}, {"name": "LONDON DESIGN AND ENGINEERING UTC", "qual": "Craft and Design", "postcode": "E16 2RD", "email": "2to8apprenticeships@ldeutc.co.uk", "tel": "020 3019 733", "website": "https://www.ldeutc.co.uk", "lat": 51.507567, "lon": 0.063234}, {"name": "Morley College", "qual": "Craft and Design", "postcode": "SW10 0QS", "email": "enquiries@morleycollege.ac.uk", "tel": "020 7450 1889", "website": "https://www.morleycollege.ac.uk/chelsea-centre", "lat": 51.482012, "lon": -0.185989}, {"name": "Morley College", "qual": "Craft and Design", "postcode": "W10 5QQ", "email": "enquiries@morleycollege.ac.uk", "tel": "020 7450 1889", "website": "https://www.morleycollege.ac.uk/north-kensington-centre/", "lat": 51.522823, "lon": -0.208383}, {"name": "NCG", "qual": "Craft and Design", "postcode": "DY10 1AB", "email": "enquiries@kidderminster.ac.uk", "tel": "01562 512000", "website": "http://www.kidderminster.ac.uk", "lat": 52.386127, "lon": -2.248981}, {"name": "NOTTINGHAM COLLEGE", "qual": "Craft and Design", "postcode": "NG1 1NG", "email": "enquiries@nottinghamcollege.ac.uk", "tel": "0115 9100 100", "website": "http://www.nottinghamcollege.ac.uk", "lat": 52.952853, "lon": -1.143812}, {"name": "SHIPLEY COLLEGE", "qual": "Craft and Design", "postcode": "BD18 3LQ", "email": "enquiries@shipley.ac.uk", "tel": "01274 327241", "website": "http://www.shipley.ac.uk/", "lat": 53.836819, "lon": -1.790215}, {"name": "SHOOTERS HILL SIXTH FORM COLLEGE", "qual": "Craft and Design", "postcode": "SE18 4LD", "email": "", "tel": "020 8319 9700", "website": "https://www.shc.ac.uk/", "lat": 51.473101, "lon": 0.061435}, {"name": "SOUTH DEVON COLLEGE", "qual": "Craft and Design", "postcode": "TQ4 7EJ", "email": "enquiries@southdevon.ac.uk", "tel": "01803 540540", "website": "http://www.southdevon.ac.uk", "lat": 50.414646, "lon": -3.587847}, {"name": "SOUTH HAMPSHIRE COLLEGE GROUP", "qual": "Craft and Design", "postcode": "PO14 1NH", "email": "info@shcg.ac.uk", "tel": "01329 815200", "website": "https://shcg.ac.uk/", "lat": 50.851085, "lon": -1.199216}, {"name": "SUFFOLK NEW COLLEGE", "qual": "Craft and Design", "postcode": "IP4 1LT", "email": "info@suffolk.ac.uk", "tel": "01473 382200", "website": "http://www.suffolk.ac.uk", "lat": 52.054871, "lon": 1.165925}, {"name": "TELFORD COLLEGE", "qual": "Craft and Design", "postcode": "TF1 2NP", "email": "info@telfordcollege.ac.uk", "tel": "01952 642200", "website": "https://www.telfordcollege.ac.uk/", "lat": 52.697329, "lon": -2.498607}, {"name": "The Manchester College", "qual": "Craft and Design", "postcode": "M3 1PT", "email": "enquiries@tmc.ac.uk", "tel": "03333 222 444", "website": "https://www.tmc.ac.uk/locations/city-campus-manchester/", "lat": 53.489149, "lon": -2.245198}, {"name": "THE NORTHERN SCHOOL OF ART", "qual": "Craft and Design", "postcode": "TS1 1LA", "email": "studentrecruitment@northernart.ac.uk", "tel": "01642 288888", "website": "http://www.northernart.ac.uk", "lat": 54.576676, "lon": -1.240904}, {"name": "THE OLDHAM COLLEGE", "qual": "Craft and Design", "postcode": "OL9 6AA", "email": "info@oldham.ac.uk", "tel": "0161 785 4000", "website": "http://www.oldham.ac.uk", "lat": 53.542626, "lon": -2.119959}, {"name": "THE PRIORY WITHAM ACADEMY", "qual": "Craft and Design", "postcode": "LN6 7DT", "email": "", "tel": "1522882900", "website": "", "lat": 53.202408, "lon": -0.569308}, {"name": "WIGAN AND LEIGH COLLEGE", "qual": "Craft and Design", "postcode": "WN1 1RS", "email": "k.oneil@wigan-leigh.ac.uk", "tel": "01942 761111", "website": "http://www.multimap.com/map/browse.cgi?client=public&search_result=&db=pc&cidr_client=none&lang=&keepicon=true&pc=WN11RU&advanced=&client=public&addr2", "lat": 53.546967, "lon": -2.635089}, {"name": "The Sheffield College", "qual": "Education and Early Years", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Building Services Engineering for Construction", "postcode": "S2 2RL", "email": "info@sheffcol.ac.uk", "tel": "0114 260 2600", "website": "Home || The Sheffield College", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Design and Development for Engineering and Manufacturing", "postcode": "S2 3BA", "email": "", "tel": "", "website": "", "lat": 53.369414, "lon": -1.461169}, {"name": "The Sheffield College", "qual": "Finance", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Legal Services", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Science", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Maintenance, Installation and Repair for Engineering and Manufacturing", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Marketing", "postcode": "S2 2RL", "email": "", "tel": "", "website": "", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Marketing", "postcode": "S6 2ET", "email": "", "tel": "", "website": "", "lat": 53.405424, "lon": -1.490167}, {"name": "The Sheffield College", "qual": "Media, Broadcast and Production", "postcode": "S6 2ET", "email": "", "tel": "", "website": "", "lat": 53.405424, "lon": -1.490167}, {"name": "The Sheffield College", "qual": "Design, Surveying and Planning for Construction", "postcode": "S2 2RL", "email": "info@sheffcol.ac.uk", "tel": "0114 260 2600", "website": "Home || The Sheffield College", "lat": 53.3726, "lon": -1.460137}, {"name": "The Sheffield College", "qual": "Craft and Design", "postcode": "S6 2ET", "email": "", "tel": "", "website": "", "lat": 53.405424, "lon": -1.490167}, {"name": "University Collegiate School", "qual": "Health", "postcode": "BL3 5AG", "email": "", "tel": "", "website": "", "lat": 53.573298, "lon": -2.440479}];
+
+const map = L.map('map').setView([54.5, -3], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const providerLayer = L.layerGroup().addTo(map);
+const searchLayer = L.layerGroup().addTo(map);
+
+const pcodesInput = document.getElementById('pcodes');
+const radiusSlider = document.getElementById('radius');
+const radiusVal = document.getElementById('radiusVal');
+const countNum = document.getElementById('countNum');
+const errBox = document.getElementById('err');
+const stamp = document.getElementById('stamp');
+
+let lastCentres = [];
+
+radiusSlider.addEventListener('input', () => {
+  radiusVal.textContent = radiusSlider.value;
+});
+
+function showError(msg) {
+  errBox.style.display = 'block';
+  errBox.textContent = msg;
+}
+function clearError() {
+  errBox.style.display = 'none';
+  errBox.textContent = '';
+}
+
+function toRad(d) { return d * Math.PI / 180; }
+
+function distanceMiles(lat1, lon1, lat2, lon2) {
+  const R = 3958.7613; // miles
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function normalisePostcodesInput(raw) {
+  return raw.split(/[\n,;]+/).map(x => x.trim()).filter(x => x.length > 0);
+}
+
+async function geocodeMany(postcodes) {
+  const url = 'https://api.postcodes.io/postcodes';
+  const body = JSON.stringify({ postcodes });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body
+  });
+  if (!res.ok) throw new Error('Postcode lookup failed');
+  const js = await res.json();
+  if (!js || js.status !== 200) throw new Error('Postcode lookup error');
+  const centres = [];
+  const errors = [];
+  for (const item of js.result) {
+    if (item && item.result) {
+      centres.push({
+        pc: item.query,
+        lat: item.result.latitude,
+        lon: item.result.longitude
+      });
+    } else if (item && item.error) {
+      errors.push(item.query);
+    }
+  }
+  return { centres, errors };
+}
+
+function render(centres, radiusMiles) {
+  providerLayer.clearLayers();
+  searchLayer.clearLayers();
+
+  let rows = PROVIDERS;
+  if (centres.length > 0) {
+    rows = PROVIDERS.filter(r => {
+      return centres.some(c => distanceMiles(c.lat, c.lon, r.lat, r.lon) <= radiusMiles);
+    });
+  }
+
+  let bounds = null;
+
+  rows.forEach(r => {
+    const popupParts = [];
+    if (r.name) popupParts.push('<b>' + r.name + '</b>');
+    if (r.qual) popupParts.push('<div>' + r.qual + '</div>');
+    popupParts.push('<div>');
+    if (r.postcode) popupParts.push('Postcode: ' + r.postcode + '<br>');
+    if (r.email) popupParts.push('Email: <a href="mailto:'+r.email+'">'+r.email+'</a><br>');
+    if (r.tel) popupParts.push('Tel: ' + r.tel + '<br>');
+    if (r.website) popupParts.push('<a href="'+r.website+'" target="_blank" rel="noopener">Website</a>');
+    popupParts.push('</div>');
+    const popupHtml = popupParts.join('');
+
+    const marker = L.circleMarker([r.lat, r.lon], {
+      radius: 6,
+      color: '#1d4ed8',
+      weight: 2,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.9
+    }).bindPopup(popupHtml);
+    marker.addTo(providerLayer);
+    if (!bounds) bounds = L.latLngBounds([[r.lat, r.lon], [r.lat, r.lon]]);
+    else bounds.extend([r.lat, r.lon]);
+  });
+
+  centres.forEach(c => {
+    const marker = L.circleMarker([c.lat, c.lon], {
+      radius: 7,
+      color: '#b91c1c',
+      weight: 2,
+      fillColor: '#ef4444',
+      fillOpacity: 0.9
+    }).bindPopup('<b>'+c.pc+'</b><br>(' + c.lat.toFixed(4) + ', ' + c.lon.toFixed(4) + ')');
+    marker.addTo(searchLayer);
+
+    const circle = L.circle([c.lat, c.lon], {
+      radius: radiusMiles * 1609.344,
+      color: '#b91c1c',
+      weight: 1,
+      fill: false
+    }).addTo(searchLayer);
+
+    if (!bounds) bounds = L.latLngBounds([[c.lat, c.lon], [c.lat, c.lon]]);
+    else bounds.extend([c.lat, c.lon]);
+  });
+
+  if (bounds) {
+    map.fitBounds(bounds.pad(0.2));
+  }
+
+  countNum.textContent = String(rows.length);
+  const now = new Date();
+  stamp.textContent = 'Last updated: ' + now.toLocaleString();
+}
+
+async function runSearch() {
+  clearError();
+  try {
+    const raw = pcodesInput.value || '';
+    const pcs = normalisePostcodesInput(raw);
+    const radiusMiles = Number(radiusSlider.value || 25);
+    if (!pcs.length) {
+      lastCentres = [];
+      render([], radiusMiles);
+      return;
+    }
+    const { centres, errors } = await geocodeMany(pcs);
+    if (!centres.length) {
+      throw new Error('No valid postcodes found');
+    }
+    if (errors.length) {
+      showError('Not found: ' + errors.join(', '));
+    }
+    lastCentres = centres;
+    render(centres, radiusMiles);
+  } catch (e) {
+    console.error(e);
+    showError(e.message || String(e));
+  }
+}
+
+document.getElementById('searchBtn').addEventListener('click', runSearch);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  pcodesInput.value = '';
+  lastCentres = [];
+  clearError();
+  render([], Number(radiusSlider.value || 25));
+});
+
+radiusSlider.addEventListener('change', () => {
+  const radiusMiles = Number(radiusSlider.value || 25);
+  if (!lastCentres || !lastCentres.length) {
+    render([], radiusMiles);
+  } else {
+    render(lastCentres, radiusMiles);
+  }
+});
+
+render([], Number(radiusSlider.value || 25)); // initial load: all providers
+</script>
+</body>
+</html>
